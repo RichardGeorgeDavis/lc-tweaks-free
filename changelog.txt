@@ -1,6 +1,9 @@
 Changelog
 =========
 
+1.6.22
+- Clear the free-edition GitHub release cache when manually refreshing plugin updates.
+
 1.6.21
 - Ensure release archives keep the plugin directory web-server-traversable without allowing directory listing and retain usable cache-directory permissions under restrictive build umasks.
 - Purge the 20i StackCDN edge cache by site hostname after WP Rocket automatic expiry and domain cache clears, with per-host results in multisite requests.

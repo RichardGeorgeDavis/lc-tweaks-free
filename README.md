@@ -198,7 +198,7 @@ These options appear when WooCommerce is active.
 - **Scope Rules:** limit selected tweaks by login state, role, include paths, and exclude paths.
 - **Cache Tools:** clear plugin-managed caches and selected external caches where supported, including WP Rocket's configured Cloudflare add-on.
 - **SSH/WP-CLI Cache Clear:** run the full authenticated cache-clear sequence with `wp lc-tweaks cache clear --all --format=json`; use `--user=<id>` to flag browser local-storage clearing for that user's next logged-in page load.
-- **Force Update Checks:** force fresh WordPress plugin/theme update checks.
+- **Force Update Checks:** force fresh WordPress plugin/theme update checks, including the free edition's GitHub release cache.
 - **Divi Accessibility Migration:** offer an explicit administrator action to migrate from the previously bundled Divi Accessibility module to the standalone plugin without installing it during routine page loads.
 
 ## Pro-Only Exclusions

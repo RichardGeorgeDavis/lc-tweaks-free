@@ -99,6 +99,8 @@ function dlck_force_update_check_action(): void {
 		wp_update_themes();
 	}
 	if ( ! empty( $permissions['plugins'] ) ) {
+		// The free-edition GitHub updater keeps a separate release cache from WordPress' update transient.
+		delete_site_transient( 'dlck_free_github_release' );
 		wp_update_plugins();
 	}
 
