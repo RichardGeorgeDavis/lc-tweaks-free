@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: LC Tweaks
-Version: 1.6.22
+Version: 1.6.23
 Plugin URI: https://lucidity.design/product/lc-tweaks/
 Description: Powerful tools to customize the Divi Theme, WordPress and WooCommerce - added functionality, boosted performance and improved page metric results.
 Author: Lucidity Design
@@ -1711,14 +1711,12 @@ if ( ! function_exists( 'dlck_any_yith_plugins_active' ) ) {
 
 if ( ! function_exists( 'dlck_is_divi_theme_active' ) ) {
 	function dlck_is_divi_theme_active(): bool {
-		$theme      = wp_get_theme();
-		$template   = $theme->get_template();
-		$stylesheet = $theme->get_stylesheet();
+		$theme          = wp_get_theme();
+		$divi_candidate = $theme->parent() ?: $theme;
+		$name           = strtolower( trim( (string) $divi_candidate->get( 'Name' ) ) );
+		$stylesheet     = strtolower( trim( (string) $divi_candidate->get_stylesheet() ) );
 
-		return ( stripos( $theme->get( 'Name' ), 'Divi' ) !== false )
-			|| ( stripos( $theme->get( 'Template' ), 'Divi' ) !== false )
-			|| ( stripos( $template, 'divi' ) !== false )
-			|| ( stripos( $stylesheet, 'divi' ) !== false );
+		return 'divi' === $name || 'divi' === $stylesheet;
 	}
 }
 
@@ -1727,16 +1725,14 @@ if ( ! function_exists( 'dlck_get_divi_theme_version' ) ) {
 	 * Return active Divi theme version string when available.
 	 */
 	function dlck_get_divi_theme_version(): string {
-		if ( ! dlck_is_divi_theme_active() ) {
+		$theme          = wp_get_theme();
+		$divi_candidate = $theme->parent() ?: $theme;
+		$divi_name      = strtolower( trim( (string) $divi_candidate->get( 'Name' ) ) );
+		$divi_template  = method_exists( $divi_candidate, 'get_stylesheet' ) ? strtolower( trim( (string) $divi_candidate->get_stylesheet() ) ) : '';
+		if ( 'divi' !== $divi_name && 'divi' !== $divi_template ) {
 			return '';
 		}
-
-		$theme   = wp_get_theme();
-		$version = (string) $theme->get( 'Version' );
-
-		if ( $version === '' && $theme->parent() ) {
-			$version = (string) $theme->parent()->get( 'Version' );
-		}
+		$version = (string) $divi_candidate->get( 'Version' );
 
 		$clean_version = preg_replace( '/[^0-9.].*$/', '', $version );
 		return is_string( $clean_version ) ? $clean_version : '';
@@ -3289,12 +3285,14 @@ function dlck_load_active_tweaks() {
 		if ( $dlck_maintenance_layout_id && ( $dlck_site_availability_mode === '' || $dlck_site_availability_mode === 'off' ) && dlck_scope_rules_allow_option( 'dlck_maintenance_layout' ) && ! dlck_builder_safe_mode_is_active() && ! is_admin() && ! wp_doing_ajax() && ! is_customize_preview() ) {
 			add_action(
 				'template_redirect',
-				static function () use ( $dlck_maintenance_layout_id ) {
-					// Skip for logged-in users with admin access to avoid locking them out.
-					if ( current_user_can( 'manage_options' ) ) {
+				static function () {
+					$config = function_exists( 'dlck_divi_helper_site_availability_request_config' )
+						? dlck_divi_helper_site_availability_request_config()
+						: array();
+					if ( empty( $config ) || ( $config['source'] ?? '' ) !== 'legacy' ) {
 						return;
 					}
-					$dlck_maintenance_layout_val = $dlck_maintenance_layout_id;
+					$dlck_maintenance_layout_val = $config['layout_id'];
 					if ( ! defined( 'DLCK_MAINTENANCE_LAYOUT_ACTIVE' ) ) {
 						define( 'DLCK_MAINTENANCE_LAYOUT_ACTIVE', true );
 					}

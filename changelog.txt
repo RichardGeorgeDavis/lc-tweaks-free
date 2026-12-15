@@ -1,6 +1,22 @@
 Changelog
 =========
 
+1.6.23
+- Isolate Divi 4 static module styles during Site Availability responses to protect the underlying page's cached styles.
+- Limit the frontend anchor offset helper to links on the current page and resolve encoded anchor IDs safely.
+- Retire the Visual Builder saved/global colour ordering control, which did not change the native pickers on the verified Divi versions.
+- Wrap Site Availability Library layouts in Divi's layout markup when needed so generated module styles match the replacement content.
+- Use the server's remote address for Site Availability IP bypasses unless a site explicitly supplies a validated client IP through the `dlck_divi_helper_client_ip` filter.
+- Move focus to the top of the page after using LC Back to Top and honour the visitor's reduced-motion preference.
+- Coordinate viewport output with Divi Accessibility so the active accessible zoom fix emits one viewport tag when both features are enabled.
+- Use a distinct, strictly validated `--storage-user=<id>` WP-CLI option for full cache clears, preflight its target and feature state, and leave WP-CLI's reserved `--user` option available for the command identity.
+- Report browser local-storage flagging as successful only when its one-time user flag persists, and fail the step when the required Clear Divi Cache feature is disabled.
+- Complete the parent Divi `et_after_main_content` and `wp_footer()` hooks and document closing tags when a Theme Builder override makes that footer return early during Site Availability replacement rendering, preserving replacement inline CSS and footer scripts.
+- Scope pending cache-clear and Visual Builder exit markers to the current multisite blog, and only consume a browser-clear marker after its value-matched deletion succeeds.
+- Resolve Divi availability and version from the actual active parent theme when a child theme is active.
+- Isolated Divi 5 Site Availability CSS cache and feature metadata so replacement layouts do not reuse or overwrite the queried page's saved CSS.
+- Added explicit Divi 5 static CSS file deletion while retaining lazy invalidation for automatic save and Visual Builder exit clears; status messages report whether the clear was triggered.
+
 1.6.22
 - Clear the free-edition GitHub release cache when manually refreshing plugin updates.
 

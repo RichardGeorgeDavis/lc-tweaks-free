@@ -38,6 +38,18 @@ if ( ! function_exists( 'dlck_csc_post_save_builder_exit_enabled' ) ) :
 	}
 endif;
 
+if ( ! function_exists( 'dlck_csc_user_meta_key' ) ) :
+	/**
+	 * Keep one-time cache markers scoped to the site that created them on multisite.
+	 */
+	function dlck_csc_user_meta_key( string $key ): string {
+		if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_current_blog_id' ) ) {
+			return $key . '_' . absint( get_current_blog_id() );
+		}
+		return $key;
+	}
+endif;
+
 if ( ! function_exists( 'dlck_csc_build_clear_all_menu_title' ) ) :
 	/**
 	 * Build the admin-bar title markup used for the automated cache clear item.
@@ -58,20 +70,34 @@ if ( ! function_exists( 'dlck_csc_clear_static_css_generation' ) ) :
 	/**
 	 * Clear Divi static CSS file generation cache.
 	 */
-	function dlck_csc_clear_static_css_generation(): bool {
+	function dlck_csc_clear_static_css_generation( bool $delete_files = false ): bool {
 		if ( ! class_exists( 'ET_Core_PageResource' ) || ! method_exists( 'ET_Core_PageResource', 'remove_static_resources' ) ) {
+			return false;
+		}
+		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return false;
+		}
+		if ( ! wp_doing_cron() && function_exists( 'et_core_security_check_passed' ) && ! et_core_security_check_passed( 'edit_posts' ) ) {
 			return false;
 		}
 
 		try {
-			ET_Core_PageResource::remove_static_resources( 'all', 'all' );
-			return true;
-		} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
-			// Try compatibility fallback signature used by newer Divi internals.
-		}
+			if ( method_exists( 'ET_Core_PageResource', 'can_write_to_filesystem' ) && ! ET_Core_PageResource::can_write_to_filesystem() ) {
+				return false;
+			}
 
-		try {
-			ET_Core_PageResource::remove_static_resources( 'all', 'all', true );
+			$method     = new ReflectionMethod( 'ET_Core_PageResource', 'remove_static_resources' );
+			$parameters = $method->getParameters();
+			$delete_files_supported = isset( $parameters[5] ) && $parameters[5]->getName() === 'delete_files';
+
+			if ( $delete_files_supported ) {
+				// Keep automatic save/exit invalidation lazy unless a full clear was requested.
+				ET_Core_PageResource::remove_static_resources( 'all', 'all', false, 'all', false, $delete_files );
+			} else {
+				// Divi 4 uses the original four-argument signature and deletes matching files.
+				ET_Core_PageResource::remove_static_resources( 'all', 'all', false, 'all' );
+			}
+
 			return true;
 		} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
 			return false;
@@ -83,12 +109,18 @@ if ( ! function_exists( 'dlck_csc_flag_local_storage_clear_for_user' ) ) :
 	/**
 	 * Mark local storage for one-time clear on the next page load for the given user.
 	 */
-	function dlck_csc_flag_local_storage_clear_for_user( int $user_id ): void {
+	function dlck_csc_flag_local_storage_clear_for_user( int $user_id ): bool {
 		if ( $user_id <= 0 ) {
-			return;
+			return false;
+		}
+		if ( ! dlck_csc_main_menu_enabled() ) {
+			return false;
 		}
 
-		update_user_meta( $user_id, 'dlck_csc_clear_local_storage_once', time() );
+		$key = dlck_csc_user_meta_key( 'dlck_csc_clear_local_storage_once' );
+		update_user_meta( $user_id, $key, time() );
+
+		return (int) get_user_meta( $user_id, $key, true ) > 0;
 	}
 endif;
 
@@ -102,12 +134,15 @@ if ( ! function_exists( 'dlck_csc_maybe_output_local_storage_clear_script' ) ) :
 		}
 
 		$user_id = get_current_user_id();
-		$flagged = (int) get_user_meta( $user_id, 'dlck_csc_clear_local_storage_once', true );
+		$key     = dlck_csc_user_meta_key( 'dlck_csc_clear_local_storage_once' );
+		$flagged = (int) get_user_meta( $user_id, $key, true );
 		if ( $flagged <= 0 ) {
 			return;
 		}
 
-		delete_user_meta( $user_id, 'dlck_csc_clear_local_storage_once' );
+		if ( ! delete_user_meta( $user_id, $key, $flagged ) ) {
+			return;
+		}
 		echo "<script>(function(){try{if(window.localStorage){window.localStorage.clear();}}catch(e){}})();</script>\n";
 	}
 
@@ -159,13 +194,14 @@ if ( ! function_exists( 'dlck_csc_maybe_handle_visual_builder_exit' ) ) :
 		}
 
 		$user_id       = get_current_user_id();
-		$builder_state = (int) get_user_meta( $user_id, 'dlck_csc_visual_builder_active', true );
+		$builder_key   = dlck_csc_user_meta_key( 'dlck_csc_visual_builder_active' );
+		$builder_state = (int) get_user_meta( $user_id, $builder_key, true );
 		$in_builder    = function_exists( 'dlck_is_divi_visual_builder_request' )
 			? dlck_is_divi_visual_builder_request()
 			: ( isset( $_GET['et_fb'] ) && wp_unslash( $_GET['et_fb'] ) === '1' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		if ( $in_builder ) {
-			update_user_meta( $user_id, 'dlck_csc_visual_builder_active', time() );
+			update_user_meta( $user_id, $builder_key, time() );
 			return;
 		}
 
@@ -173,7 +209,9 @@ if ( ! function_exists( 'dlck_csc_maybe_handle_visual_builder_exit' ) ) :
 			return;
 		}
 
-		delete_user_meta( $user_id, 'dlck_csc_visual_builder_active' );
+		if ( ! delete_user_meta( $user_id, $builder_key, $builder_state ) ) {
+			return;
+		}
 		dlck_csc_clear_static_css_generation();
 		dlck_csc_flag_local_storage_clear_for_user( $user_id );
 	}
@@ -846,11 +884,11 @@ if ( is_admin() && ! function_exists( 'dlck_misc_csc_maybe_ajax_request' ) ) :
 			wp_send_json_error( __( 'You do not have permission to do that.', 'lc-tweaks' ), 403 );
 		}
 
-		if ( dlck_csc_clear_static_css_generation() ) {
-			wp_send_json_success( __( 'The static CSS file generation has been cleared!', 'lc-tweaks' ), 200 );
+		if ( dlck_csc_clear_static_css_generation( true ) ) {
+			wp_send_json_success( __( 'The Divi static CSS cache clear was triggered.', 'lc-tweaks' ), 200 );
 		}
 
-		wp_send_json_error( __( 'Divi static CSS clear function is unavailable.', 'lc-tweaks' ), 500 );
+		wp_send_json_error( __( 'The Divi static CSS cache clear could not be triggered.', 'lc-tweaks' ), 500 );
 	}
 
 	add_action( 'wp_ajax_dlck_misc_clear_static_css', 'dlck_misc_csc_maybe_ajax_request' );
@@ -2022,14 +2060,14 @@ if ( ! function_exists( 'dlck_misc_csc_run_full_cache_clear_server_side' ) ) :
 
 		$record_step(
 			'divi_static_css',
-			dlck_csc_clear_static_css_generation()
+			dlck_csc_clear_static_css_generation( true )
 				? array(
 					'status'  => 'success',
-					'message' => __( 'Divi static CSS generation cache cleared.', 'lc-tweaks' ),
+					'message' => __( 'Divi static CSS cache clear was triggered.', 'lc-tweaks' ),
 				)
 				: array(
 					'status'  => 'skipped',
-					'message' => __( 'Divi static CSS generation is unavailable, so this step was skipped.', 'lc-tweaks' ),
+					'message' => __( 'The Divi static CSS cache clear could not be triggered.', 'lc-tweaks' ),
 				)
 		);
 
@@ -2042,22 +2080,39 @@ if ( ! function_exists( 'dlck_misc_csc_run_full_cache_clear_server_side' ) ) :
 						'message' => sprintf( __( 'User ID %d was not found; browser local storage was not flagged.', 'lc-tweaks' ), $user_id ),
 					)
 				);
-			} else {
-				dlck_csc_flag_local_storage_clear_for_user( $user_id );
+			} elseif ( ! dlck_csc_main_menu_enabled() ) {
 				$record_step(
 					'browser_local_storage',
 					array(
-						'status'  => 'success',
-						'message' => sprintf( __( 'Browser local storage was flagged for user ID %d on the next logged-in page load.', 'lc-tweaks' ), $user_id ),
+						'status'  => 'error',
+						'message' => __( 'Clear Divi Cache is disabled; enable it before flagging browser local storage.', 'lc-tweaks' ),
 					)
 				);
+			} else {
+				if ( dlck_csc_flag_local_storage_clear_for_user( $user_id ) ) {
+					$record_step(
+						'browser_local_storage',
+						array(
+							'status'  => 'success',
+							'message' => sprintf( __( 'Browser local storage was flagged for user ID %d on the next logged-in page load.', 'lc-tweaks' ), $user_id ),
+						)
+					);
+				} else {
+					$record_step(
+						'browser_local_storage',
+						array(
+							'status'  => 'error',
+							'message' => sprintf( __( 'Could not persist the browser local-storage flag for user ID %d.', 'lc-tweaks' ), $user_id ),
+						)
+					);
+				}
 			}
 		} else {
 			$record_step(
 				'browser_local_storage',
 				array(
 					'status'  => 'skipped',
-					'message' => __( 'SSH/WP-CLI cannot clear browser local storage directly; pass --user=<id> to flag a user for the next logged-in page load.', 'lc-tweaks' ),
+					'message' => __( 'SSH/WP-CLI cannot clear browser local storage directly; pass --storage-user=<id> to flag a user for the next logged-in page load.', 'lc-tweaks' ),
 				)
 			);
 		}
@@ -2383,9 +2438,7 @@ if ( ! function_exists( 'dlck_csc_auto_clear_run_scheduled' ) ) :
 		set_transient( 'dlck_csc_auto_clear_lock', '1', 10 * MINUTE_IN_SECONDS );
 
 		try {
-			if ( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'remove_static_resources' ) ) {
-				ET_Core_PageResource::remove_static_resources( 'all', 'all' );
-			}
+			dlck_csc_clear_static_css_generation( true );
 
 			dlck_misc_csc_run_lc_tweaks_css_js_cache_step();
 

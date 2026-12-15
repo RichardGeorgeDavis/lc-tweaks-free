@@ -207,7 +207,6 @@ foreach ( $dlck_layouts as $dlck_layout ) {
 		</div>
 		<?php
 		dlck_divi_helpers_toggle( 'dlck_divi_vb_disable_inline_text_toolbar', __( 'Disable inline text toolbar', 'lc-tweaks' ), __( 'Hide the floating inline text editing toolbar when it gets in the way.', 'lc-tweaks' ) );
-		dlck_divi_helpers_toggle( 'dlck_divi_vb_swap_global_saved_colors', __( 'Swap saved and global color buttons', 'lc-tweaks' ), __( 'Move saved colors ahead of global colors in compatible Divi color fields.', 'lc-tweaks' ) );
 		dlck_divi_helpers_toggle( 'dlck_divi_vb_fullscreen', __( 'Disable block editor fullscreen', 'lc-tweaks' ), __( 'Disable fullscreen mode in the WordPress block editor when this is enabled.', 'lc-tweaks' ) );
 		dlck_divi_helpers_toggle( 'dlck_divi_vb_hide_divi_builder_btn_ce', __( 'Hide Divi Builder button in Classic editor', 'lc-tweaks' ), __( 'Hide the “Use Divi” link when editing in the Classic editor screen.', 'lc-tweaks' ) );
 		dlck_divi_helpers_toggle( 'dlck_divi_vb_hide_divi_builder_btn_be', __( 'Hide Divi Builder button in Block editor', 'lc-tweaks' ), __( 'Hide the Divi switch shown in the Block editor toolbar.', 'lc-tweaks' ) );
@@ -434,7 +433,7 @@ foreach ( $dlck_layouts as $dlck_layout ) {
 		);
 		dlck_divi_helpers_select( 'dlck_site_availability_layout_id', __( 'Availability layout', 'lc-tweaks' ), __( 'Divi Library layout rendered for logged-out visitors.', 'lc-tweaks' ), $dlck_layout_options, '0' );
 		dlck_divi_helpers_textarea( 'dlck_site_availability_excluded_paths', __( 'Excluded paths', 'lc-tweaks' ), __( 'One path per line. Supports * wildcards, for example /checkout or /preview/*.', 'lc-tweaks' ), '', 5 );
-		dlck_divi_helpers_textarea( 'dlck_site_availability_allowed_ips', __( 'Allowed IPs', 'lc-tweaks' ), __( 'One IP address per line. Matching visitors bypass the availability screen.', 'lc-tweaks' ), '', 4 );
+		dlck_divi_helpers_textarea( 'dlck_site_availability_allowed_ips', __( 'Allowed IPs', 'lc-tweaks' ), __( 'One visitor IP per line. Behind a proxy or CDN, configure trusted client IP resolution first. Allowing a shared proxy address can bypass the screen for all its visitors.', 'lc-tweaks' ), '', 4 );
 		dlck_divi_helpers_trigger_toggle( 'dlck_site_availability_bypass_enabled', __( 'Enable bypass link', 'lc-tweaks' ), __( 'Allows a private URL token to bypass the availability screen.', 'lc-tweaks' ) );
 		?>
 		<div class="dlck-hide">

@@ -97,7 +97,7 @@ These options appear when Divi is active.
 
 These options appear when Divi is active and are available in the free edition unless marked pro-only in the plugin UI.
 
-- **Visual Builder Helpers:** ESC modal close, sticky builder toolbar, taller HTML/code fields, taller icon picker, inline toolbar hiding, saved/global color ordering, post-content row width, marketplace promo hiding, hide/block-editor button controls, and Explore Modules hiding.
+- **Visual Builder Helpers:** ESC modal close, sticky builder toolbar, taller HTML/code fields, taller icon picker, inline toolbar hiding, post-content row width, marketplace promo hiding, hide/block-editor button controls, and Explore Modules hiding.
 - **Granular Divi AI Hiding:** hide specific AI surfaces such as Quick Sites, page, section, layout, text, image, and code actions.
 - **Utility Helpers:** Divi quick links, custom quick links, Theme Builder links, environment badge, remove Howdy, frontend admin-bar hiding/hover reveal, duplicate actions, disable comment settings, shortcode-in-menu support, and Divi Library shortcode/widget output.
 - **Library and Admin Lists:** enhanced Divi Library preview/actions, Visual Builder row links (`PageSpeed=off`), Divi Builder filters on posts/pages, featured-image columns, default featured-image fallbacks, editor back links, and Admin Notes.
@@ -197,7 +197,7 @@ These options appear when WooCommerce is active.
 - **Diagnostics Export:** export diagnostic data for support.
 - **Scope Rules:** limit selected tweaks by login state, role, include paths, and exclude paths.
 - **Cache Tools:** clear plugin-managed caches and selected external caches where supported, including WP Rocket's configured Cloudflare add-on.
-- **SSH/WP-CLI Cache Clear:** run the full authenticated cache-clear sequence with `wp lc-tweaks cache clear --all --format=json`; use `--user=<id>` to flag browser local-storage clearing for that user's next logged-in page load.
+- **SSH/WP-CLI Cache Clear:** run the full sequence as an eligible site user with `wp --user=<actor-id> lc-tweaks cache clear --all --format=json`; add `--storage-user=<target-id>` to flag that user's browser storage for the next logged-in page load on the target site; when consumed, the script clears every local-storage key for that site origin, including keys shared by same-origin subdirectory sites. WP-CLI reserves `--user` for the command identity. Check the JSON `divi_static_css` status when the operation requires Divi CSS clearing; `failed=0` alone does not prove every step ran. Multisite markers are site-specific, while browser storage remains shared by origin.
 - **Force Update Checks:** force fresh WordPress plugin/theme update checks, including the free edition's GitHub release cache.
 - **Divi Accessibility Migration:** offer an explicit administrator action to migrate from the previously bundled Divi Accessibility module to the standalone plugin without installing it during routine page loads.
 

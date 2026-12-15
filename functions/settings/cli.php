@@ -728,8 +728,8 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI_Command' ) ) {
 		 * [--all]
 		 * : Run the full shared cache-clear sequence. Equivalent to --target=all.
 		 *
-		 * [--user=<id>]
-		 * : Flag a WordPress user for browser local-storage clearing on their next logged-in page load.
+		 * [--storage-user=<id>]
+		 * : With --target=all, flag a valid WordPress user for browser storage clearing on their next logged-in page load.
 		 *
 		 * [--format=<format>]
 		 * : Output format for the full cache-clear sequence.
@@ -744,19 +744,34 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI_Command' ) ) {
 			$action = isset( $args[0] ) ? sanitize_key( (string) $args[0] ) : 'status';
 			$target = isset( $assoc_args['target'] ) ? sanitize_key( (string) $assoc_args['target'] ) : 'all';
 			$format = isset( $assoc_args['format'] ) ? sanitize_key( (string) $assoc_args['format'] ) : 'txt';
-			$user_id = isset( $assoc_args['user'] ) ? absint( $assoc_args['user'] ) : 0;
+			$user_id = 0;
+			if ( array_key_exists( 'storage-user', $assoc_args ) ) {
+				$storage_user_value = $assoc_args['storage-user'];
+				if ( ( ! is_string( $storage_user_value ) && ! is_int( $storage_user_value ) ) || ! preg_match( '/^[1-9][0-9]*$/D', (string) $storage_user_value ) ) {
+					WP_CLI::error( 'The --storage-user value must be a valid positive whole WordPress user ID.' );
+					return;
+				}
+
+				$validated_user_id = filter_var( $storage_user_value, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+				if ( false === $validated_user_id ) {
+					WP_CLI::error( 'The --storage-user value must be a valid positive whole WordPress user ID.' );
+					return;
+				}
+
+				$user_id = $validated_user_id;
+			}
 
 			if ( ! in_array( $format, array( 'txt', 'json' ), true ) ) {
 				WP_CLI::error( 'Unsupported format. Use --format=txt or --format=json.' );
 				return;
 			}
 
-			if ( isset( $assoc_args['user'] ) && $user_id <= 0 ) {
-				WP_CLI::error( 'The --user value must be a valid positive WordPress user ID.' );
-				return;
-			}
-
 			if ( $action === 'status' ) {
+				if ( array_key_exists( 'storage-user', $assoc_args ) ) {
+					WP_CLI::error( '--storage-user is only valid with cache clear --target=all.' );
+					return;
+				}
+
 				if ( function_exists( 'dlck_build_diagnostics_report' ) ) {
 					$report       = dlck_build_diagnostics_report();
 					$inline_count = isset( $report['cache']['inline_assets']['file_count'] ) ? (int) $report['cache']['inline_assets']['file_count'] : 0;
@@ -785,10 +800,26 @@ if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI_Command' ) ) {
 				$target = 'all';
 			}
 
+			if ( $user_id > 0 && $target !== 'all' ) {
+				WP_CLI::error( '--storage-user can only be used with cache clear --target=all.' );
+				return;
+			}
+
 			if ( $target === 'all' ) {
 				if ( ! function_exists( 'dlck_misc_csc_run_full_cache_clear_server_side' ) ) {
 					WP_CLI::error( 'The full cache-clear service is unavailable. This command requires the automated cache integration to be loaded.' );
 					return;
+				}
+
+				if ( $user_id > 0 ) {
+					if ( ! get_user_by( 'id', $user_id ) ) {
+						WP_CLI::error( 'The --storage-user ID does not match an existing WordPress user.' );
+						return;
+					}
+					if ( ! function_exists( 'dlck_csc_main_menu_enabled' ) || ! dlck_csc_main_menu_enabled() ) {
+						WP_CLI::error( 'Clear Divi Cache must be enabled before using --storage-user.' );
+						return;
+					}
 				}
 
 				$result = dlck_misc_csc_run_full_cache_clear_server_side( $user_id );

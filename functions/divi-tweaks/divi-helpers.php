@@ -91,7 +91,38 @@ if ( ! function_exists( 'dlck_divi_helper_add_inline_assets' ) ) {
 		if ( dlck_divi_helper_enabled( 'dlck_frontend_anchor_offset_enabled' ) ) {
 			$offset = max( 0, min( 600, absint( dlck_get_option( 'dlck_frontend_anchor_offset_px', 90 ) ) ) );
 			$css[]  = 'html{scroll-padding-top:' . $offset . 'px;}';
-			$js[]   = 'jQuery(function($){var o=' . $offset . ';$(document).on("click","a[href*=\'#\']",function(e){var h=this.hash;if(!h||h==="#"){return;}var $t=$(h);if(!$t.length){return;}e.preventDefault();$("html,body").animate({scrollTop:Math.max(0,$t.offset().top-o)},250);});if(window.location.hash){setTimeout(function(){var $t=$(window.location.hash);if($t.length){window.scrollTo(0,Math.max(0,$t.offset().top-o));}},80);}});';
+			$js[] = str_replace( '__OFFSET__', (string) $offset, <<<'JS'
+jQuery(function($) {
+	var offset = __OFFSET__;
+	function findTarget(hash) {
+		if (!hash || hash === "#") return null;
+		var id;
+		try { id = decodeURIComponent(hash.slice(1)); } catch (error) { return null; }
+		return document.getElementById(id) || Array.from(document.getElementsByName(id)).find(function(el) { return el.tagName === "A"; }) || null;
+	}
+	function scrollToTarget(target, instant) {
+		var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		window.scrollTo({top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset), behavior: instant || reduced ? "instant" : "smooth"});
+	}
+	$(document).on("click", "a[href*='#']", function(e) {
+		if (e.isDefaultPrevented() || e.which > 1 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || typeof this.href !== "string" || this.hasAttribute("download") || (this.target && this.target.toLowerCase() !== "_self")) return;
+		var url;
+		try { url = new URL(this.href, window.location.href); } catch (error) { return; }
+		if (url.origin !== window.location.origin || url.pathname !== window.location.pathname || url.search !== window.location.search) return;
+		var target = findTarget(url.hash);
+		if (!target) return;
+		e.preventDefault();
+		scrollToTarget(target, false);
+	});
+	if (window.location.hash) {
+		setTimeout(function() {
+			var target = findTarget(window.location.hash);
+			if (target) scrollToTarget(target, true);
+		}, 80);
+	}
+});
+JS
+			);
 		}
 
 		if ( dlck_divi_helper_enabled( 'dlck_cursor_highlight_enabled' ) ) {
@@ -112,7 +143,41 @@ if ( ! function_exists( 'dlck_divi_helper_add_inline_assets' ) ) {
 			$bg   = sanitize_hex_color( (string) dlck_get_option( 'dlck_back_to_top_bg_color', '#111111' ) ) ?: '#111111';
 			$text = sanitize_hex_color( (string) dlck_get_option( 'dlck_back_to_top_text_color', '#ffffff' ) ) ?: '#ffffff';
 			$css[] = '#dlck-back-to-top{position:fixed;right:22px;bottom:22px;z-index:99999;width:' . $size . 'px;height:' . $size . 'px;border:0;border-radius:4px;background:' . $bg . ';color:' . $text . ';font-size:22px;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.18);}#dlck-back-to-top.is-visible{display:flex;}';
-			$js[]  = 'jQuery(function($){var $b=$("#dlck-back-to-top");if(!$b.length){return;}$(window).on("scroll",function(){$b.toggleClass("is-visible",$(this).scrollTop()>320);}).trigger("scroll");$b.on("click",function(e){e.preventDefault();$("html,body").animate({scrollTop:0},260);});});';
+			$js[]  = <<<'JS'
+jQuery(function($) {
+	var $button = $("#dlck-back-to-top");
+	if (!$button.length) return;
+
+	function focusTop() {
+		var targets = [document.getElementById("top"), document.getElementById("page-container"), document.body];
+		for (var i = 0; i < targets.length; i++) {
+			var target = targets[i];
+			if (!target || !target.getClientRects().length || window.getComputedStyle(target).visibility === "hidden") continue;
+			var addedTabindex = !target.hasAttribute("tabindex");
+			if (addedTabindex) target.setAttribute("tabindex", "-1");
+			target.focus({preventScroll: true});
+			if (document.activeElement === target) {
+				if (addedTabindex) target.addEventListener("blur", function() { this.removeAttribute("tabindex"); }, {once: true});
+				return;
+			}
+			if (addedTabindex) target.removeAttribute("tabindex");
+		}
+	}
+
+	$(window).on("scroll", function() {
+		$button.toggleClass("is-visible", $(this).scrollTop() > 320);
+	}).trigger("scroll");
+	$button.on("click", function(e) {
+		e.preventDefault();
+		focusTop();
+		if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			window.scrollTo({top: 0, behavior: "instant"});
+		} else {
+			window.scrollTo({top: 0, behavior: "smooth"});
+		}
+	});
+});
+JS;
 		}
 
 		if ( dlck_divi_helper_enabled( 'dlck_admin_bar_frontend_hide' ) ) {
@@ -243,10 +308,6 @@ if ( ! function_exists( 'dlck_divi_helper_add_inline_assets' ) ) {
 
 		if ( dlck_divi_helper_enabled( 'dlck_divi_vb_escape_key' ) ) {
 			$js[] = 'jQuery(function($){$(document).on("keydown",function(e){if(e.key!=="Escape"){return;}var s=".et-fb-modal__close-button,.et-vb-modal-close-button,.et-fb-modal-close,.et-vb-button--close,[aria-label=\'Close\']";var $b=$(s).filter(":visible").last();if($b.length){$b.trigger("click");}});});';
-		}
-
-		if ( dlck_divi_helper_enabled( 'dlck_divi_vb_swap_global_saved_colors' ) ) {
-			$js[] = 'jQuery(function($){function swap(){ $(".et-fb-color-picker,.et-vb-color-picker").each(function(){var $saved=$(this).find("[class*=saved]").first();var $global=$(this).find("[class*=global]").first();if($saved.length&&$global.length&&$saved.index()>$global.index()){$saved.insertBefore($global);}});}swap();setInterval(swap,1500);});';
 		}
 
 		if ( ( dlck_divi_helper_enabled( 'dlck_divi_quick_links_in_builder' ) || dlck_divi_helper_enabled( 'dlck_custom_quick_links_in_builder' ) || dlck_divi_helper_enabled( 'dlck_theme_builder_details_builder_bar' ) || dlck_divi_helper_enabled( 'dlck_divi_cache_builder_buttons' ) ) && function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
@@ -1029,7 +1090,7 @@ if ( ! function_exists( 'dlck_divi_helper_cron_schedules' ) ) {
 
 	function dlck_divi_helper_run_scheduled_cache_clear(): void {
 		if ( function_exists( 'dlck_csc_clear_static_css_generation' ) ) {
-			dlck_csc_clear_static_css_generation();
+			dlck_csc_clear_static_css_generation( true );
 		}
 		if ( function_exists( 'dlck_rebuild_all_inline_caches' ) ) {
 			dlck_rebuild_all_inline_caches();
@@ -1047,51 +1108,381 @@ if ( ! function_exists( 'dlck_divi_helper_path_matches' ) ) {
 	}
 
 	function dlck_divi_helper_client_ip(): string {
-		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ) as $key ) {
-			if ( empty( $_SERVER[ $key ] ) ) {
-				continue;
-			}
-			$value = trim( explode( ',', (string) wp_unslash( $_SERVER[ $key ] ) )[0] );
-			if ( filter_var( $value, FILTER_VALIDATE_IP ) ) {
-				return $value;
-			}
-		}
-		return '';
+		$remote = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( (string) wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$remote = filter_var( $remote, FILTER_VALIDATE_IP ) ? $remote : '';
+
+		// A site may resolve a client IP here after verifying its trusted proxy.
+		$client = apply_filters( 'dlck_divi_helper_client_ip', $remote );
+		return is_string( $client ) && filter_var( $client, FILTER_VALIDATE_IP ) ? $client : '';
 	}
 
-	function dlck_divi_helper_render_site_availability(): void {
+	/**
+	 * Return the active Site Availability render configuration for this request.
+	 *
+	 * This is shared by the early Divi 5 CSS guard and the later template renderer
+	 * so exclusions, scope rules, bypasses, and the legacy setting stay aligned.
+	 *
+	 * @return array{mode:string,layout_id:int,source:string}|array{}
+	 */
+	function dlck_divi_helper_site_availability_request_config(): array {
+		if ( is_admin() || wp_doing_ajax() || is_customize_preview() || current_user_can( 'manage_options' ) ) {
+			return array();
+		}
+
 		$mode = sanitize_key( (string) dlck_get_option( 'dlck_site_availability_mode', 'off' ) );
-		if ( ! in_array( $mode, array( 'coming_soon', 'maintenance' ), true ) || ( function_exists( 'dlck_scope_rules_allow_option' ) && ! dlck_scope_rules_allow_option( 'dlck_site_availability_mode' ) ) || is_admin() || wp_doing_ajax() || is_customize_preview() ) {
-			return;
-		}
-		if ( current_user_can( 'manage_options' ) ) {
-			return;
-		}
-		$layout_id = absint( dlck_get_option( 'dlck_site_availability_layout_id' ) );
-		if ( ! $layout_id ) {
-			return;
+		if ( in_array( $mode, array( 'coming_soon', 'maintenance' ), true ) ) {
+			if ( function_exists( 'dlck_scope_rules_allow_option' ) && ! dlck_scope_rules_allow_option( 'dlck_site_availability_mode' ) ) {
+				return array();
+			}
+
+			$layout_id = absint( dlck_get_option( 'dlck_site_availability_layout_id' ) );
+			if ( ! $layout_id ) {
+				return array();
+			}
+
+			$path = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
+			$path = (string) wp_parse_url( $path, PHP_URL_PATH );
+			foreach ( dlck_divi_helper_parse_lines( dlck_get_option( 'dlck_site_availability_excluded_paths', '' ) ) as $pattern ) {
+				if ( dlck_divi_helper_path_matches( $pattern, $path ) ) {
+					return array();
+				}
+			}
+
+			$client_ip = dlck_divi_helper_client_ip();
+			if ( $client_ip !== '' && in_array( $client_ip, dlck_divi_helper_parse_lines( dlck_get_option( 'dlck_site_availability_allowed_ips', '' ) ), true ) ) {
+				return array();
+			}
+
+			if ( dlck_divi_helper_enabled( 'dlck_site_availability_bypass_enabled' ) ) {
+				$token = sanitize_text_field( (string) dlck_get_option( 'dlck_site_availability_bypass_token', '' ) );
+				$given = isset( $_GET['dlck_bypass'] ) ? sanitize_text_field( wp_unslash( $_GET['dlck_bypass'] ) ) : '';
+				if ( $token !== '' && hash_equals( $token, $given ) ) {
+					return array();
+				}
+			}
+
+			return array(
+				'mode'      => $mode,
+				'layout_id' => $layout_id,
+				'source'    => 'site_availability',
+			);
 		}
 
-		$path = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
-		$path = (string) wp_parse_url( $path, PHP_URL_PATH );
-		foreach ( dlck_divi_helper_parse_lines( dlck_get_option( 'dlck_site_availability_excluded_paths', '' ) ) as $pattern ) {
-			if ( dlck_divi_helper_path_matches( $pattern, $path ) ) {
-				return;
+		$legacy_layout_id = absint( dlck_get_option( 'dlck_maintenance_layout' ) );
+		if (
+			$legacy_layout_id
+			&& in_array( $mode, array( '', 'off' ), true )
+			&& ( ! function_exists( 'dlck_scope_rules_allow_option' ) || dlck_scope_rules_allow_option( 'dlck_maintenance_layout' ) )
+		) {
+			return array(
+				'mode'      => 'maintenance',
+				'layout_id' => $legacy_layout_id,
+				'source'    => 'legacy',
+			);
+		}
+
+		return array();
+	}
+
+	/**
+	 * Keep Divi 5's critical and deferred CSS inline for Site Availability renders.
+	 *
+	 * @param mixed $manager_data Divi's critical and deferred style managers.
+	 * @return mixed
+	 */
+	function dlck_divi_helper_site_availability_inline_styles( $manager_data ) {
+		if ( ! is_array( $manager_data ) ) {
+			return $manager_data;
+		}
+
+		foreach ( array( 'manager', 'deferred' ) as $key ) {
+			if ( isset( $manager_data[ $key ] ) && is_object( $manager_data[ $key ] ) ) {
+				$manager_data[ $key ]->forced_inline = true;
 			}
 		}
 
-		$client_ip = dlck_divi_helper_client_ip();
-		if ( $client_ip !== '' && in_array( $client_ip, dlck_divi_helper_parse_lines( dlck_get_option( 'dlck_site_availability_allowed_ips', '' ) ), true ) ) {
+		return $manager_data;
+	}
+
+	/**
+	 * Check that Divi 5 is active, rather than merely autoloadable.
+	 */
+	function dlck_divi_helper_divi5_runtime_enabled(): bool {
+		if ( ! function_exists( 'et_builder_d5_enabled' ) || ! et_builder_d5_enabled() ) {
+			return false;
+		}
+
+		$conditions_class = '\ET\Builder\Framework\Utility\Conditions';
+		if ( class_exists( $conditions_class ) && method_exists( $conditions_class, 'is_d5_enabled' ) ) {
+			return $conditions_class::is_d5_enabled();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Restore Divi 5's combined frontend script and layout data for replacement layouts.
+	 */
+	function dlck_divi_helper_site_availability_enqueue_divi5_scripts(): void {
+		if (
+			empty( dlck_divi_helper_site_availability_request_config() )
+			|| ! dlck_divi_helper_divi5_runtime_enabled()
+			|| ! class_exists( '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils' )
+			|| ! class_exists( '\ET\Builder\FrontEnd\Module\ScriptData' )
+			|| ! function_exists( 'et_get_combined_script_handle' )
+		) {
 			return;
 		}
 
-		if ( dlck_divi_helper_enabled( 'dlck_site_availability_bypass_enabled' ) ) {
-			$token = sanitize_text_field( (string) dlck_get_option( 'dlck_site_availability_bypass_token', '' ) );
-			$given = isset( $_GET['dlck_bypass'] ) ? sanitize_text_field( wp_unslash( $_GET['dlck_bypass'] ) ) : '';
-			if ( $token !== '' && hash_equals( $token, $given ) ) {
+		$utils_class = '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils';
+		$script_data_class = '\ET\Builder\FrontEnd\Module\ScriptData';
+		if (
+			! method_exists( $utils_class, 'enqueue_link_script' )
+			|| ! method_exists( $utils_class, 'enqueue_animation_script' )
+			|| ! method_exists( $utils_class, 'enqueue_combined_script' )
+			|| ! method_exists( $script_data_class, 'enqueue_data' )
+		) {
+			return;
+		}
+
+		$utils_class::enqueue_link_script();
+		$utils_class::enqueue_animation_script();
+
+		$combined_handle = et_get_combined_script_handle();
+		$wp_scripts      = wp_scripts();
+		$saved_data      = array();
+		$saved_deps      = array();
+
+		if ( $combined_handle && isset( $wp_scripts->registered[ $combined_handle ] ) ) {
+			foreach ( array( 'data', 'before', 'after' ) as $data_key ) {
+				$saved_data[ $data_key ] = $wp_scripts->get_data( $combined_handle, $data_key );
+			}
+			$saved_deps = (array) $wp_scripts->registered[ $combined_handle ]->deps;
+		}
+
+		$utils_class::enqueue_combined_script();
+
+		if ( $combined_handle && isset( $wp_scripts->registered[ $combined_handle ] ) ) {
+			foreach ( $saved_data as $data_key => $data_value ) {
+				if ( ! empty( $data_value ) ) {
+					$wp_scripts->add_data( $combined_handle, $data_key, $data_value );
+				}
+			}
+
+			$registered       = $wp_scripts->registered[ $combined_handle ];
+			$registered->deps = array_values( array_unique( array_merge( (array) $registered->deps, $saved_deps ) ) );
+		}
+
+		$script_data_class::enqueue_data( 'link' );
+		$script_data_class::enqueue_data( 'animation' );
+
+		$restored_data = isset( $saved_data['data'] ) ? (string) $saved_data['data'] : '';
+		if (
+			false === strpos( $restored_data, 'et_builder_utils_params' )
+			&& function_exists( 'et_builder_get_window_scroll_locations' )
+			&& function_exists( 'et_builder_get_onload_scroll_locations' )
+			&& function_exists( 'et_builder_get_onload_scroll_location' )
+			&& function_exists( 'et_builder_get_current_builder_type' )
+		) {
+			wp_localize_script(
+				$combined_handle,
+				'et_builder_utils_params',
+				array(
+					'condition'              => array(
+						'diviTheme'  => function_exists( 'et_divi_fonts_url' ),
+						'extraTheme' => function_exists( 'et_extra_fonts_url' ),
+					),
+					'scrollLocations'        => et_builder_get_window_scroll_locations(),
+					'builderScrollLocations' => et_builder_get_onload_scroll_locations(),
+					'onloadScrollLocation'   => et_builder_get_onload_scroll_location(),
+					'builderType'            => et_builder_get_current_builder_type(),
+				)
+			);
+		}
+	}
+	add_action( 'wp_footer', 'dlck_divi_helper_site_availability_enqueue_divi5_scripts', 9 );
+
+	/**
+	 * Enqueue Divi 5 scroll/sticky runtimes when replacement content collected data
+	 * but the queried page did not trigger Divi's normal feature detection.
+	 */
+	function dlck_divi_helper_site_availability_enqueue_divi5_motion_scripts(): void {
+		if (
+			empty( dlck_divi_helper_site_availability_request_config() )
+			|| ! dlck_divi_helper_divi5_runtime_enabled()
+			|| ! class_exists( '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils' )
+			|| ! class_exists( '\ET\Builder\FrontEnd\Module\ScriptData' )
+		) {
+			return;
+		}
+
+		$utils_class      = '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils';
+		$script_data_class = '\ET\Builder\FrontEnd\Module\ScriptData';
+		if ( ! method_exists( $script_data_class, 'get_data' ) ) {
+			return;
+		}
+
+		if ( ! empty( $script_data_class::get_data( 'scroll' ) ) && ! wp_script_is( 'et-builder-modules-script-motion', 'enqueued' ) && method_exists( $utils_class, 'enqueue_scroll_script' ) ) {
+			$utils_class::enqueue_scroll_script();
+		}
+
+		if ( ! empty( $script_data_class::get_data( 'sticky' ) ) && ! wp_script_is( 'et-builder-modules-script-sticky', 'enqueued' ) && method_exists( $utils_class, 'enqueue_sticky_script' ) ) {
+			$utils_class::enqueue_sticky_script();
+		}
+	}
+	add_action( 'wp_footer', 'dlck_divi_helper_site_availability_enqueue_divi5_motion_scripts', 12 );
+
+	/**
+	 * Prevent Divi 5 from reusing or persisting queried-page feature metadata when
+	 * a different Library layout is rendered for Site Availability.
+	 *
+	 * @param mixed  $value     Current metadata value.
+	 * @param int    $object_id Object ID.
+	 * @param string $meta_key  Metadata key.
+	 * @return mixed
+	 */
+	function dlck_divi_helper_site_availability_dynamic_asset_meta( $value, $object_id, $meta_key ) {
+		if ( in_array( $meta_key, array( '_divi_dynamic_assets_cached_modules', '_divi_dynamic_assets_cached_feature_used' ), true ) ) {
+			return false;
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Do not persist Divi 5's queried-page dynamic asset feature metadata.
+	 *
+	 * @param mixed  $check       Whether to short-circuit metadata update.
+	 * @param int    $object_id   Object ID.
+	 * @param string $meta_key    Metadata key.
+	 * @param mixed  $meta_value  Metadata value.
+	 * @param mixed  $prev_value  Previous value.
+	 * @return mixed
+	 */
+	function dlck_divi_helper_site_availability_update_dynamic_asset_meta( $check, $object_id, $meta_key, $meta_value, $prev_value ) {
+		if ( in_array( $meta_key, array( '_divi_dynamic_assets_cached_modules', '_divi_dynamic_assets_cached_feature_used' ), true ) ) {
+			return true;
+		}
+
+		return $check;
+	}
+
+	/**
+	 * Keep Divi 5's cached dynamic asset feature list request-scoped.
+	 *
+	 * @param mixed  $new_value New option value.
+	 * @param mixed  $old_value Existing option value.
+	 * @param string $option    Option name.
+	 * @return mixed
+	 */
+	function dlck_divi_helper_site_availability_dynamic_asset_option( $new_value, $old_value, $option ) {
+		if ( $option === '_et_builder_da_feature_cache' ) {
+			return $old_value;
+		}
+
+		return $new_value;
+	}
+
+	/**
+	 * Use inline module styles for Divi 4 replacement requests.
+	 */
+	function dlck_divi_helper_site_availability_divi4_static_css( $value, $object_id, $meta_key ) {
+		return $meta_key === '_et_pb_static_css_file' ? array( 'off' ) : $value;
+	}
+
+	function dlck_divi_helper_prepare_site_availability_divi4_css(): void {
+		if (
+			function_exists( 'dlck_get_divi_major_version' )
+			&& dlck_get_divi_major_version() === 4
+			&& ! empty( dlck_divi_helper_site_availability_request_config() )
+		) {
+			// Divi 4 otherwise reuses and can overwrite the queried page's static CSS.
+			add_filter( 'get_post_metadata', 'dlck_divi_helper_site_availability_divi4_static_css', 10, 3 );
+			add_filter( 'et_use_dynamic_css', '__return_false' );
+		}
+	}
+	add_action( 'wp', 'dlck_divi_helper_prepare_site_availability_divi4_css', -1 );
+
+	/**
+	 * Isolate Divi 5 CSS cache reads and writes before Divi prepares page resources.
+	 */
+	function dlck_divi_helper_prepare_site_availability_divi5_css(): void {
+		if ( empty( dlck_divi_helper_site_availability_request_config() ) || ! dlck_divi_helper_divi5_runtime_enabled() ) {
+			return;
+		}
+
+		if (
+			! class_exists( 'ET_Core_Cache_Directory' )
+			|| ! class_exists( 'ET_Core_PageResource' )
+			|| ! class_exists( '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils' )
+			|| ! class_exists( '\ET\Builder\FrontEnd\Assets\StaticCSS' )
+		) {
+			return;
+		}
+
+		try {
+			$cache_directory = ET_Core_Cache_Directory::instance();
+			if ( ! is_object( $cache_directory ) || ! property_exists( $cache_directory, 'can_write' ) ) {
 				return;
 			}
+
+			$page_resource_can_write = new ReflectionProperty( 'ET_Core_PageResource', '_can_write' );
+			if ( ! $page_resource_can_write->isStatic() ) {
+				return;
+			}
+			if ( PHP_VERSION_ID < 80100 ) {
+				$page_resource_can_write->setAccessible( true );
+			}
+
+			$original_directory_can_write = $cache_directory->can_write;
+			$original_resource_can_write = $page_resource_can_write->getValue();
+
+			// Divi memoizes these decisions early; reset them so the CSS-only filter below
+			// can take effect while the normal generation decision remains available to JS.
+			if ( method_exists( '\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils', 'reset' ) ) {
+				\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils::reset();
+			}
+
+			// Prime the generation flag before disabling file access so Divi's normal
+			// module script enqueue checks still see the original request eligibility.
+			\ET\Builder\FrontEnd\Assets\DynamicAssetsUtils::should_generate_dynamic_assets();
+		} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+			return;
 		}
+
+		try {
+			$cache_directory->can_write = false;
+			$page_resource_can_write->setValue( null, false );
+		} catch ( Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+			try {
+				$cache_directory->can_write = $original_directory_can_write;
+			} catch ( Throwable $restore_directory_error ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+				// Continue restoring the PageResource flag where possible.
+			}
+			try {
+				$page_resource_can_write->setValue( null, $original_resource_can_write );
+			} catch ( Throwable $restore_resource_error ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+				// Divi's resource flag could not be restored on this request.
+			}
+			return;
+		}
+
+		add_filter( 'divi_frontend_assets_dynamic_assets_utils_use_dynamic_assets', '__return_false' );
+		add_filter( 'divi_frontend_assets_static_css_module_style_manager', 'dlck_divi_helper_site_availability_inline_styles' );
+		add_filter( 'get_post_metadata', 'dlck_divi_helper_site_availability_dynamic_asset_meta', 10, 3 );
+		add_filter( 'update_post_metadata', 'dlck_divi_helper_site_availability_update_dynamic_asset_meta', 10, 5 );
+		add_filter( 'pre_option__et_builder_da_feature_cache', '__return_empty_array' );
+		add_filter( 'pre_update_option__et_builder_da_feature_cache', 'dlck_divi_helper_site_availability_dynamic_asset_option', 10, 3 );
+	}
+	add_action( 'wp', 'dlck_divi_helper_prepare_site_availability_divi5_css', -1 );
+
+	function dlck_divi_helper_render_site_availability(): void {
+		$config = dlck_divi_helper_site_availability_request_config();
+		if ( empty( $config ) || $config['source'] !== 'site_availability' ) {
+			return;
+		}
+		$mode      = $config['mode'];
+		$layout_id = $config['layout_id'];
 
 		if ( $mode === 'maintenance' ) {
 			status_header( 503 );
